@@ -1,5 +1,29 @@
-# Training session to set up MESH for the Bow River at Calgary catchment
+# Model-agnostic framework: from a basin outlet to a MESH setup
 ![Bow River at Calgary Catchment](./0-prerequisites/img/calgary.png)
+
+This repository sets up a hydrological model for any basin from **one
+configuration file**. With a single command on the DRAC Fir HPC it:
+
+1. **geofabric:** extracts the sub-basins and rivers upstream of the basin
+   outlet from MERIT-Basins (runs immediately);
+2. **data:** submits SLURM jobs for [gistool](https://github.com/kasra-keshavarz/gistool)
+   (landcover), [datatool](https://github.com/kasra-keshavarz/datatool)
+   (CaSR v3.2 forcing) and [easymore](https://github.com/ShervanGharari/EASYMORE)
+   (forcing averaged onto each sub-basin). These steps are model-agnostic;
+3. **model:** submits a job that builds the
+   [MESH](https://github.com/MESH-Model/MESH-Dev) setup with
+   [MESHFlow](https://mesh-workflow.readthedocs.io) once the data jobs finish.
+
+The steps are chained with SLURM dependencies. The result is a MESH-ready
+folder; running MESH itself is not part of the pipeline yet.
+
+```console
+python run.py config/bow-at-calgary.yaml --dry-run   # show what would run
+python run.py config/bow-at-calgary.yaml             # run it
+```
+
+See [Running the pipeline](#running-the-pipeline) after setting up the
+environment below.
 
 # Library requirements
 ## General
@@ -111,6 +135,85 @@ python -m ipykernel install --name "scienv" --user
 Once added as a kernel, you should your virtual environment within your
 Jupyter sessions.
 ![Virtual environment within a Jupyter Session](./0-prerequisites/img/jupyter-venv.png)
+
+## Tools
+The data stage calls datatool and gistool from their own repositories:
+```console
+git clone https://github.com/kasra-keshavarz/datatool.git $HOME/github-repos/datatool
+git clone https://github.com/kasra-keshavarz/gistool.git $HOME/github-repos/gistool
+```
+
+# Running the pipeline
+## 1. Write a config for your basin
+Copy the example and edit it. It is the only file you need to change:
+```console
+cp config/bow-at-calgary.yaml config/my-basin.yaml
+```
+The settings you will usually change:
+
+| Setting | Meaning |
+|---|---|
+| `basin.name` | Name of the output folder and prefix of the output files |
+| `basin.outlet` | Latitude and longitude of the outlet (e.g. the gauge) |
+| `basin.merit_pfaf` | MERIT-Basins `pfaf_level_02` layer(s) containing the basin (71 for southern Alberta and BC) |
+| `period.start`, `period.end` | Forcing period, in UTC |
+| `cluster.account` | Your SLURM account, e.g. `rrg-alpie` or `def-yourpi` |
+
+To use an existing geofabric instead of extracting one from MERIT-Basins,
+set `basin.subbasins` and `basin.rivers` (and `basin.columns` if its column
+names differ from MERIT's). Every setting is explained in the example config.
+`$HOME` and other environment variables can be used in any value.
+
+## 2. Check, then run
+Load your modules and activate `scienv`, then from the repository folder:
+```console
+python run.py config/my-basin.yaml --dry-run
+```
+This checks that every input path exists and prints each command and job
+script without running or submitting anything. When it looks right:
+```console
+python run.py config/my-basin.yaml
+```
+The geofabric is extracted straight away, then the jobs are submitted. The
+command prints the job IDs and how to watch them:
+```console
+squeue -u $USER
+sacct -j <job ids> --format=JobID,JobName%30,State,ExitCode,Elapsed
+```
+
+## 3. Outputs
+Everything for a basin is written to `<paths.output_root>/<basin.name>/`:
+```
+geofabric/          sub-basins, rivers and boundary shapefiles
+gistool/landcover/  landcover fractions per sub-basin
+datatool/           CaSR forcing subset to the basin
+easymore/           forcing averaged onto each sub-basin
+models/mesh/        the MESH setup (drainage database, forcing, .ini files)
+_workflow_log/      run logs, job scripts and SLURM logs, a copy of the
+                    config used, the git commit, and products.json
+```
+
+## Rerunning and reusing data
+* **Rerun a single stage** with `--stages`, e.g. rebuild only the MESH setup
+  after the data exists, here instead of as a job:
+  ```console
+  python run.py config/my-basin.yaml --stages mesh --local
+  ```
+* **Reuse extracted data.** With `data.reuse: auto` (the default), each data
+  product (landcover, forcing, remapped forcing) is only extracted again if its
+  outputs are missing or the settings that determine it changed. Changing
+  only the model settings, or setting `experiment: <name>` to build a second
+  setup in `models/mesh-<name>/`, reuses the existing data. `--dry-run` shows
+  which products would be reused or submitted. Use `reuse: never` to force
+  re-extraction.
+* **Re-extract the geofabric** with `--force`.
+
+## Tests
+The tests need no HPC access (SLURM is faked); pytest is in
+`requirements_fir.txt`:
+```console
+python -m pytest tests
+```
 
 # Troubleshooting: notebooks can't see HPC module packages
 **Symptom:** Python packages import fine in the terminal (with modules loaded and

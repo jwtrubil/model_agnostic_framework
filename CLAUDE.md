@@ -4,39 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-Training material (not a software package) for the Model-Agnostic Framework (MAF): a walkthrough that sets up the **MESH** hydrological model for the **Bow River at Calgary** catchment. Participants run it on the **DRAC Fir HPC** cluster (SLURM, Lmod modules, data under `/project/rrg-alpie/data/...`). There is no build, lint or test suite. The "code" is Jupyter notebooks, one Bash/jq orchestrator, and config files. Nothing here can run on this Windows machine: the HPC data paths, SLURM and the external tools don't exist locally.
+A config-driven pipeline that takes a basin outlet and builds a ready-to-run **MESH** hydrological model setup on the **DRAC Fir HPC** cluster (SLURM, Lmod modules, data under `/project/rrg-alpie/data/...`). One YAML file per basin (`config/<basin>.yaml`) holds every basin-specific setting; `python run.py <config>` does the rest. Running MESH itself is out of scope so far. It replaced an earlier workshop tutorial (notebooks + a bash/jq orchestrator), which is still in git history on `main`. The design borrows from the same group's CWARHM workflow (one control file per domain, default paths derived from a root + domain name, `_workflow_log` provenance).
 
-The `Training_slides_MAF_CONFLUENCE.{pdf,pptx}` files are the accompanying slide deck. Updates are usually made once a year for each workshop (see git log: "Updating for 2026...").
+## Commands
 
-## Pipeline: the numbered directories are sequential steps
+There is no local Python on the Windows dev machine except through **uv** (Python 3.11 matches Fir):
+```
+uv run --no-project --python 3.11 --with pyyaml,pytest,geopandas pytest tests -q
+uv run --no-project --python 3.11 --with pyyaml pytest tests/test_data_stage.py::test_second_run_reuses_everything
+uv run --no-project --python 3.11 --with pyyaml python run.py config/bow-at-calgary.yaml --dry-run --no-check-paths
+```
+MESHFlow and hydrant are not on PyPI under those names (PyPI's `hydrant` is unrelated). To exercise them locally, add `--with "git+https://github.com/kasra-keshavarz/hydrant.git" --with "git+https://github.com/kasra-keshavarz/meshflow"`. On Fir: `python run.py config/<basin>.yaml [--dry-run] [--stages geofabric,data,mesh] [--local] [--force]`.
 
-1. **`0-prerequisites/`**: `requirements_fir.txt` (pinned pip deps, including git installs of `easymore`, `hydrant` and `meshflow`). The root `README.md` gives the `module load ...` line for Fir and the venv/ipykernel setup (`$HOME/virtual-envs/scienv`, repo cloned to `$HOME/github-repos/maf`). Module order matters: see `CHANGELOG`. `scipy-stack`/`ipykernel` must stay late in the list, or venv `sys.path` breaks. Notebook kernels (JupyterLab, Positron) don't inherit modules loaded in a terminal. The fix is `module restore scimods` in `~/.bashrc` plus a full Positron server restart: see the README "Troubleshooting" section.
-2. **`1-geofabric/`**: `pre-process-geospatial-fabric.ipynb` subsets MERIT-Basins (pfaf level 02, layer 71) with `hydrant.topology.geom` (`prepare_cat`, `prepare_riv`, `intersect_topology`) upstream of the outlet COMID `71027942` (gauge 51.051, -114.089). It writes `bow-at-calgary-geofabric/bcalgary_{subbasins,rivers}.shp` plus a dissolved boundary. These shapefiles are committed and feed every later step. The ID field is `COMID` and the downstream field is `NextDownID`.
-3. **`2-agnostic/`**: model-agnostic data prep with three external tools, each cloned separately to `$HOME/github-repos/`:
-   - `datatool` (`extract-dataset.sh`): subsets the CaSRv3.2 meteorological forcing.
-   - `gistool` (`extract-gis.sh`): landcover and soil subsetting plus zonal stats per `COMID`.
-   - `easymore cli`: remaps the datatool NetCDF output onto the sub-basins.
-   `2-agnostic/README.md` also has the standalone commands for each tool.
-4. **`3-specific/`**: `meshflow_bow-at-calgary.ipynb` builds the MESH instance with `meshflow.MESHWorkflow(**config)` → `.run()` → `.save()`. It reads the shapefiles from step 1 and the gistool and easymore outputs from `$HOME/scratch/bc-models/`. The `setting_files/` folder holds the MESH `.ini`/`.txt` templates. (`Untitled.ipynb` is a scratch notebook.)
-5. **`4-outputs/`**: committed sample outputs from each stage (5 days in Jan 1980) and a complete `mesh-bow-at-calgary/` instance, so participants can follow along without running jobs.
+## Architecture (`pipeline/`)
 
-## The agnostic orchestrator (`2-agnostic/model-agnostic.sh` + `.json`)
+- `config.py`: the single loader. It merges `DEFAULTS`, expands `$VARS` itself (an unset variable is an error), validates, and derives every path from `paths.output_root/<basin.name>/` (overridable per folder in `paths.overrides`). `cfg.prefix` (name with non-alphanumerics → `_`) is the tool file prefix. Other modules must take paths and dates from `Config`, never re-derive them.
+- `run.py` (repo root): the CLI. Stages always run in order geofabric → data → model.
+- `geofabric.py`: MERIT-Basins subset via `hydrant.topology.geom` (`prepare_cat`, `prepare_riv`, `intersect_topology`). It runs in the foreground because datatool/gistool read the shapefile at submission time. The extraction always writes MERIT column names, so `basin.columns` may only differ when a user supplies `basin.subbasins`/`rivers`.
+- `agnostic.py`: the data stage. Each output is a **data product** (`gis:<key>`, `forcing`, `remap`) with a fingerprint (hash of the settings that determine it, including a content hash of the subbasins shapefile). `decide()` applies `data.reuse` (`auto|never|always`). Fingerprints and job IDs live in `_workflow_log/products.json`, and stale outputs inside the run dir are deleted before resubmitting. `remap` is forced whenever `forcing` is resubmitted. Completion checks: gistool → `<prefix>stats_*.csv`, datatool → any `*.nc*`, easymore → an `easymore/.done` marker touched by our job script.
+- `slurm.py`: datatool/gistool submit themselves (`--submit-job --parsable`, cluster file `<tool repo>/etc/clusters/drac.json`). easymore and the model stage run inside **our own job scripts** (`job_script()`), which set `--account`, `module restore <collection>` and `source <venv>/bin/activate`, because SLURM jobs do not inherit modules (easymore's own `--submit-job` failed with exit 127 for that reason). `Submitter.runner` is injectable, and tests use `FakeSbatch`. Dependencies are `afterok`: easymore waits for datatool; the model job waits for gistool + easymore.
+- `models/`: one module per model, registered in `models/__init__.py:MODELS`. Each provides `requirements(cfg) -> Requirements` (which gistool layers, the forcing preset, the remap target), `build(cfg)` and `main()` (the model job runs `python -m pipeline.models.<model> <config copy>`). The data stage builds its requests from `requirements()`, so a new model (e.g. SUMMA) can ask for other layers without touching `agnostic.py`.
+- `presets.py`: CaSR v3.2 variable names/units, the NALCMS classes and the NALCMS → CLASS GRU mapping. Variable names exist only here.
+- `provenance.py`: logging and the `_workflow_log/` contents (run log, config copy, manifest with git commit, `products.json`). It writes nothing in `--dry-run`.
 
-Run with `./model-agnostic.sh model-agnostic.json` (modules loaded and venv active). It logs to `2-agnostic/model-agnostic.log`.
+## Gotchas
 
-The JSON must have exactly three top-level keys with matching sub-keys (`met`, `gis`, `remap`):
-- `exec`: the command for each section.
-- `args`: a list of argument objects per section. Each object becomes one invocation. `assets/json-funcs.jq:parse_args` turns each key into `--key=value`. Arrays are comma-joined, empty strings are dropped, and the `_flags` array becomes bare `--flag` switches.
-- `order`: `-1` runs the section immediately (independent). Positive values run in ascending order as a SLURM dependency chain. The first (parent) section's stdout is captured as job IDs (hence the `parsable` flag), and later sections get `--dependency=<ids>`.
-
-Bash does not expand variables inside the output of `jq`. So the `extract` function in `model-agnostic.sh` replaces a literal `$HOME` in JSON values with the real home directory. Every other variable is left as written, on purpose: `$SLURM_TMPDIR` must reach the job script unexpanded so it resolves on the compute node. Use `$HOME` or absolute paths in the JSON, never `./` relative paths. Those resolve against the folder the script is run from, which is how `cluster` used to point at a missing `./etc/clusters/...`; it now uses the full path to `drac.json` inside each tool's repo. Args are word-split unquoted, so values containing spaces will break.
-
-`.gitattributes` forces LF line endings on `*.sh`, `*.jq`, `*.slurm` and `*.json`. A CRLF shebang (`#!/bin/bash\r`) fails on the cluster with a bare `: No such file or directory`. This happens when files are edited on Windows (`core.autocrlf=true`) and copied over.
-
-## Known inconsistencies to check when editing
-
-These are drift between files, so verify them before trusting either side:
-- In the meshflow notebook config, the `forcing_to_units` keys use `RDRS_v2.1_*` variable names while `forcing_vars` uses `CaSR_v3.2_*`. The landcover CSV name is `..._2015v3_30m.csv`, but the sample in `4-outputs/` is `..._2020_30m.csv`.
-- `2-agnostic/README.md` still mentions the Graham HPC. The cluster is now Fir.
-
-When changing a dataset, variable list, date range or path, update every place that repeats it: the JSON, `2-agnostic/README.md` commands, the meshflow notebook config, and the `README.md` module list. Most READMEs have a "Last edited" date at the bottom that gets bumped when it is updated.
+- **MESHFlow (verified against GitHub HEAD, same as Fir):** `forcing_to_units`, `forcing_units` and `ddb_min_values` are matched by *standard* names (`air_temperature`, `river_slope`, ...); other keys are silently dropped. `models/mesh.py` passes `forcing_units` and leaves `forcing_to_units`/`ddb_min_values` at MESHFlow's defaults. `hydrology_params`/`run_options` belong at the top level of `settings`, not inside `class_params`.
+- **Dates:** the forcing window is UTC; the default simulation period is the whole days inside it. MESHFlow autodetects the model time zone from the basin centroid unless `mesh.model_time_zone` is set.
+- **Tool arguments** are passed as argv lists (no shell). `--cache=$SLURM_TMPDIR` is passed literally on purpose, so the tools' own job scripts expand it on the compute node.
+- **Line endings:** `.gitattributes` forces LF on `*.sh *.py *.yaml *.json`. Files edited on Windows (`core.autocrlf=true`) and copied to Fir otherwise fail with a bare `: No such file or directory`.
+- **Notebook kernels on Fir** don't inherit terminal modules. The fix (in README "Troubleshooting") is `module restore scimods` in `~/.bashrc` plus a Positron server restart.

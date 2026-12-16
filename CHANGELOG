@@ -13,3 +13,11 @@
     Kernels do not inherit modules loaded in a terminal. The fix is to
     add `module restore scimods` to `~/.bashrc` and restart the
     Positron server or Jupyter kernel.
+ 2. Replaced the tutorial (`1-geofabric` notebook, `2-agnostic` bash/jq
+    orchestrator, `3-specific` MESHFlow notebook, `4-outputs` samples)
+    with a config-driven Python pipeline: `python run.py config/<basin>.yaml`
+    extracts the geofabric and submits chained SLURM jobs for gistool,
+    datatool, easymore and MESHFlow. All basin settings live in one YAML
+    file, outputs go to a folder per basin, and existing data is reused
+    when only the model settings change. The tutorial remains in the git
+    history before this change.
