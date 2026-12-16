@@ -144,6 +144,7 @@ def build(cfg: Config) -> Path:
     workflow.run(save_path=str(out))
     workflow.save(str(out))
     relativize_forcing_list(out)
+    patch_run_options(out)
     write_streamflow(cfg, out)
     log.info("mesh: done")
     return out
@@ -332,6 +333,37 @@ def relativize_forcing_list(setup_dir: Path) -> None:
             log.warning("mesh: %s lists %s, which is not in forcings/; left unchanged", FORCING_LIST, entry)
             lines.append(entry)
     with open(listing, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+RUN_OPTIONS = "MESH_input_run_options.ini"
+
+# Flag values MESHFlow writes that MESH 1.5.8 needs changed.
+RUN_OPTION_FIXES = {
+    # `pad_outlets` should append a sink below the outlet, but for
+    # nc_subbasin the padded array is never used and the re-routing step
+    # makes the outlet drain into itself (Next = its own Rank), doubling
+    # its drainage area. Without it the outlet is MESH's ordinary outlet.
+    "SHDFILEFLAG": ("nc_subbasin pad_outlets", "nc_subbasin"),
+    # Write MESH_output_streamflow.csv for the gauges in the streamflow file.
+    "STREAMFLOWOUTFLAG": ("none", "daily"),
+}
+
+
+def patch_run_options(setup_dir: Path) -> None:
+    """Apply ``RUN_OPTION_FIXES`` to MESHFlow's run options file."""
+    path = setup_dir / RUN_OPTIONS
+    if not path.is_file():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[0] in RUN_OPTION_FIXES:
+            old, new = RUN_OPTION_FIXES[parts[0]]
+            if parts[1].strip() == old:
+                lines[i] = f"{parts[0]:<22}{new}"
+                log.info("mesh: %s: %s %s -> %s", RUN_OPTIONS, parts[0], old, new)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
 

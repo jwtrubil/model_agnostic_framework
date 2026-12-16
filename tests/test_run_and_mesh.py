@@ -100,3 +100,19 @@ def test_build_refuses_without_remapped_forcing(write_config):
     cfg = load(write_config())
     with pytest.raises(FileNotFoundError, match="remapped forcing is not complete"):
         mesh.build(cfg)
+
+
+def test_run_options_patched(tmp_path):
+    ini = tmp_path / mesh.RUN_OPTIONS
+    ini.write_text(
+        "   42   # Number of control flags\n"
+        "SHDFILEFLAG           nc_subbasin pad_outlets\n"
+        "STREAMFLOWOUTFLAG     none\n"
+        "RUNMODE               runrte\n",
+        encoding="utf-8",
+    )
+    mesh.patch_run_options(tmp_path)
+    lines = ini.read_text(encoding="utf-8").splitlines()
+    assert lines[1].split() == ["SHDFILEFLAG", "nc_subbasin"]
+    assert lines[2].split() == ["STREAMFLOWOUTFLAG", "daily"]
+    assert lines[3] == "RUNMODE               runrte"
