@@ -6,3 +6,10 @@
     seemed to cause issues with the `sys.path` addresses in the
     Python environments. With the current order, everything seems
     to work as excpected.
+
+* December 16th, 2026:
+ 1. Added a troubleshooting section to `README.md` for notebooks
+    (Jupyter/Positron) that cannot see packages provided by HPC modules.
+    Kernels do not inherit modules loaded in a terminal. The fix is to
+    add `module restore scimods` to `~/.bashrc` and restart the
+    Positron server or Jupyter kernel.

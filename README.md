@@ -112,4 +112,62 @@ Once added as a kernel, you should your virtual environment within your
 Jupyter sessions.
 ![Virtual environment within a Jupyter Session](./0-prerequisites/img/jupyter-venv.png)
 
-Last edited: January 26, 2026
+# Troubleshooting: notebooks can't see HPC module packages
+**Symptom:** Python packages import fine in the terminal (with modules loaded and
+`scienv` activated), but the same imports fail in a Jupyter or Positron notebook.
+
+**Why:** modules loaded with `ml load`/`module restore` only apply to the
+shell they were loaded in. A notebook kernel started by JupyterLab or
+Positron does not inherit them. Some packages, such as GDAL's Python
+bindings, come from the modules rather than from `pip`, so the kernel cannot find them.
+
+**Diagnose:** run this in a notebook cell:
+```python
+import sys, os
+print(sys.executable)
+print(os.environ.get("PYTHONPATH"))
+```
+and this in the terminal where imports work:
+```console
+which python; echo $PYTHONPATH
+```
+* If the notebook's executable is not `~/virtual-envs/scienv/bin/python`,
+  the kernel is wrong. Activate `scienv` and re-run
+  `python -m ipykernel install --name "scienv" --user`, then select the
+  `scienv` kernel.
+* If the executable is correct but the notebook's `PYTHONPATH` is missing
+  `/cvmfs/soft.computecanada.ca/easybuild/python/site-packages`, the
+  kernel started without your modules. Apply the fix below.
+
+**Fix:** load the module collection in every shell, including the
+one that starts the notebook server:
+1. With all the modules above loaded, save them once:
+   ```console
+   module save scimods
+   ```
+2. Add this line near the top of `~/.bashrc`. It must come *before* any line
+   such as `[[ $- != *i* ]] && return`:
+   ```console
+   module restore scimods > /dev/null 2>&1
+   ```
+3. Restart whatever launches the kernel:
+   * **Positron:** "Reload Window" is not enough, because the remote server keeps its
+     old environment. Close Positron and run
+     `pkill -u $USER -f positron-server` on the cluster, then reconnect.
+     Select `~/virtual-envs/scienv/bin/python` in the interpreter picker.
+   * **JupyterLab:** restart the session and the kernel. (If you don't want
+     to edit `.bashrc`, you can instead load the modules each session from the
+     **Softwares** panel in the left sidebar, then restart the kernel.)
+4. Re-run the diagnosis cell. `PYTHONPATH` should now include the
+   `easybuild/python/site-packages` path.
+
+> [!NOTE]
+> * Re-run `module save scimods` whenever you change the module set, then
+>   restart the server/kernel.
+> * Every new shell, including SLURM batch jobs that read `.bashrc`,
+>   will now load these modules. If another job behaves strangely, check
+>   whether these modules conflict with the ones it loads.
+> * Use login nodes only for setup and small tests. Run heavier steps on a
+>   compute node (`salloc`, or DRAC's JupyterHub).
+
+Last edited: December 16, 2026
