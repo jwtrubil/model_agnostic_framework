@@ -46,6 +46,7 @@ DEFAULTS: dict[str, Any] = {
     "data": {
         "merit_basins": None,
         "landcover_year": 2015,
+        "landcover_version": "v3",  # picks e.g. 2015v3 when gistool writes several releases
         "soil": None,
         "reuse": "auto",
     },

@@ -36,10 +36,20 @@ def landcover_csv(cfg: Config) -> Path:
     folder = gis_dir(cfg, presets.LANDCOVER_FRACTIONS)
     # `<prefix>stats_*.csv` excludes gistool's `<prefix>entire_stats_*` file
     matches = sorted(folder.glob(f"{cfg.prefix}stats_*.csv"))
+    if len(matches) > 1:
+        # Some years exist in several releases (e.g. NALCMS 2015v2 and
+        # 2015v3); gistool writes one file for each.
+        tag = f"_{cfg.data['landcover_year']}{cfg.data['landcover_version'] or ''}_"
+        matches = [m for m in matches if tag in m.name] or matches
     if len(matches) != 1:
         found = ", ".join(m.name for m in matches) or "none"
+        hint = (
+            " Set data.landcover_version (e.g. v3) to choose one."
+            if len(matches) > 1
+            else ""
+        )
         raise FileNotFoundError(
-            f"expected exactly one {cfg.prefix}stats_*.csv in {folder}, found: {found}"
+            f"expected exactly one {cfg.prefix}stats_*.csv in {folder}, found: {found}.{hint}"
         )
     return matches[0]
 

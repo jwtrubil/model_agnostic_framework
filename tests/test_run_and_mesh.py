@@ -62,6 +62,23 @@ def test_landcover_csv_selection(write_config):
     target.write_text("")
     assert mesh.landcover_csv(cfg) == target  # the "entire_stats" file is ignored
 
+    # gistool can write several releases of one year (seen for the Kootenay)
+    (folder / f"{cfg.prefix}stats_NA_NALCMS_landcover_2015v2_30m.csv").write_text("")
+    assert mesh.landcover_csv(cfg) == target  # data.landcover_version defaults to v3
+
+
+def test_landcover_version_choice(write_config):
+    cfg = load(write_config({"data": {"landcover_version": "v2"}}))
+    folder = cfg.dirs["gistool"] / "landcover"
+    folder.mkdir(parents=True)
+    for v in ("v2", "v3"):
+        (folder / f"{cfg.prefix}stats_NA_NALCMS_landcover_2015{v}_30m.csv").write_text("")
+    assert mesh.landcover_csv(cfg).name.endswith("2015v2_30m.csv")
+
+    cfg = load(write_config({"data": {"landcover_version": "v9"}}))
+    with pytest.raises(FileNotFoundError, match="landcover_version"):
+        mesh.landcover_csv(cfg)
+
 
 def test_forcing_list_made_relative(tmp_path):
     setup = tmp_path / "mesh"

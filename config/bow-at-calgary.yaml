@@ -42,6 +42,7 @@ data:
   casr: /project/rrg-alpie/data/meteorological-data/casrv3.2/
   landsat: /project/rrg-alpie/data/geospatial-data/Landsat
   landcover_year: 2015
+  landcover_version: v3            # NALCMS release used when a year has several (2015v2, 2015v3)
   soil: /project/rrg-alpie/data/geospatial-data/soil_classes   # not used by MESH yet
   reuse: auto                      # auto: only re-extract missing or changed data
                                    # never: always re-extract; always: use whatever exists
