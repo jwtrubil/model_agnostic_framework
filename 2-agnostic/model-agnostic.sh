@@ -29,7 +29,12 @@ jqScript="$(dirname $0)/assets/json-funcs.jq"
 
 extract () {
   local func=$1
-  jq -r "$(cat $jqScript) $func" $conf;
+  local out
+  out=$(jq -r "$(cat $jqScript) $func" $conf)
+  # Bash does not expand variables inside command output, so replace the
+  # literal `$HOME` from the JSON here. Other variables (e.g.,
+  # `$SLURM_TMPDIR`) are left literal so they are expanded inside the job.
+  echo "${out//\$HOME/$HOME}"
 }
 
 array_to_csv() {

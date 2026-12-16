@@ -23,13 +23,13 @@
       "end-date": "1980-01-5T12:00:00",
       "lat-lims": "",
       "lon-lims": "",
-      "shape-file": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bc_subbasins.shp",
+      "shape-file": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bcalgary_subbasins.shp",
       "model": "",
       "cache": "$SLURM_TMPDIR",
       "ensemble": "",
       "prefix": "bc_model_",
       "email": "",
-      "cluster": "./etc/clusters/drac.json",
+      "cluster": "$HOME/github-repos/datatool/etc/clusters/drac.json",
       "_flags": [
         "submit-job",
         "parsable"
@@ -45,7 +45,7 @@
       "output-dir": "$HOME/scratch/bc-models/gistool-outputs",
       "lat-lims": "",
       "lon-lims": "",
-      "shape-file": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bc_subbasins.shp",
+      "shape-file": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bcalgary_subbasins.shp",
       "print-geotiff": "true",
       "stat": [
         "frac",
@@ -56,7 +56,7 @@
       "prefix": "bc_model_",
       "email": "",
       "fid": "COMID",
-      "cluster": "./etc/clusters/ucalgary-arc.json",
+      "cluster": "$HOME/github-repos/gistool/etc/clusters/drac.json",
       "_flags": [
 	"include-na",
         "submit-job",
@@ -73,7 +73,7 @@
       "output-dir": "$HOME/scratch/bc-models/gistool-outputs",
       "lat-lims": "",
       "lon-lims": "",
-      "shape-file": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bc_subbasins.shp",
+      "shape-file": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bcalgary_subbasins.shp",
       "print-geotiff": "true",
       "stat": [
         "majority"
@@ -83,7 +83,7 @@
       "prefix": "bc_model_",
       "email": "",
       "fid": "COMID",
-      "cluster": "./etc/clusters/ucalgary-arc.json",
+      "cluster": "$HOME/github-repos/gistool/etc/clusters/drac.json",
       "_flags": [
         "include-na",
         "submit-job",
@@ -94,7 +94,7 @@
     "remap": [{
       "case-name": "remapped",
       "cache": "$HOME/scratch/bc-models/easymore-outputs/cache/",
-      "shapefile": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bc_subbasins.shp",
+      "shapefile": "$HOME/github-repos/maf/1-geofabric/bow-at-calgary-geofabric/bcalgary_subbasins.shp",
       "shapefile-id": "COMID",
       "source-nc": "$HOME/scratch/bc-models/datatool-outputs/**/*.nc*",
       "variable-lon": "lon",

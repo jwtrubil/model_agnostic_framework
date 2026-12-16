@@ -29,13 +29,13 @@ The JSON must have exactly three top-level keys with matching sub-keys (`met`, `
 - `args`: a list of argument objects per section. Each object becomes one invocation. `assets/json-funcs.jq:parse_args` turns each key into `--key=value`. Arrays are comma-joined, empty strings are dropped, and the `_flags` array becomes bare `--flag` switches.
 - `order`: `-1` runs the section immediately (independent). Positive values run in ascending order as a SLURM dependency chain. The first (parent) section's stdout is captured as job IDs (hence the `parsable` flag), and later sections get `--dependency=<ids>`.
 
-`$HOME`/`$SLURM_TMPDIR` in the JSON are expanded by the shell because args are word-split unquoted. Values containing spaces will break.
+Bash does not expand variables inside the output of `jq`. So the `extract` function in `model-agnostic.sh` replaces a literal `$HOME` in JSON values with the real home directory. Every other variable is left as written, on purpose: `$SLURM_TMPDIR` must reach the job script unexpanded so it resolves on the compute node. Use `$HOME` or absolute paths in the JSON, never `./` relative paths. Those resolve against the folder the script is run from, which is how `cluster` used to point at a missing `./etc/clusters/...`; it now uses the full path to `drac.json` inside each tool's repo. Args are word-split unquoted, so values containing spaces will break.
+
+`.gitattributes` forces LF line endings on `*.sh`, `*.jq`, `*.slurm` and `*.json`. A CRLF shebang (`#!/bin/bash\r`) fails on the cluster with a bare `: No such file or directory`. This happens when files are edited on Windows (`core.autocrlf=true`) and copied over.
 
 ## Known inconsistencies to check when editing
 
 These are drift between files, so verify them before trusting either side:
-- `model-agnostic.json` points `shape-file`/`shapefile` at `bc_subbasins.shp`, but step 1 writes `bcalgary_subbasins.shp`.
-- The `gis` entries in `model-agnostic.json` still use `./etc/clusters/ucalgary-arc.json`, though ARC support was removed for 2026 (`met` uses `drac.json`).
 - In the meshflow notebook config, the `forcing_to_units` keys use `RDRS_v2.1_*` variable names while `forcing_vars` uses `CaSR_v3.2_*`. The landcover CSV name is `..._2015v3_30m.csv`, but the sample in `4-outputs/` is `..._2020_30m.csv`.
 - `2-agnostic/README.md` still mentions the Graham HPC. The cluster is now Fir.
 
