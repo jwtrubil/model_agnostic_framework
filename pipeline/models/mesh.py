@@ -9,6 +9,7 @@ import argparse
 import logging
 import shutil
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -143,8 +144,166 @@ def build(cfg: Config) -> Path:
     workflow.run(save_path=str(out))
     workflow.save(str(out))
     relativize_forcing_list(out)
+    write_streamflow(cfg, out)
     log.info("mesh: done")
     return out
+
+
+# --- streamflow gauges ------------------------------------------------------
+STREAMFLOW_FILE = "MESH_input_streamflow.txt"
+DRAINAGE_DB = "MESH_drainage_database.nc"
+AREA_TOLERANCE = 0.2  # warn when modelled and published areas differ by more
+
+
+@dataclass(frozen=True)
+class Subbasin:
+    id: int
+    lat: float
+    lon: float
+    upstream_km2: float
+
+
+@dataclass(frozen=True)
+class GaugeSite:
+    id: str
+    subbasin: Subbasin
+    area_km2: float | None = None
+
+
+def read_drainage_database(path: Path) -> tuple[dict[int, Subbasin], int]:
+    """Subbasins of a MESH drainage database (keyed by id) and the outlet id.
+
+    The upstream area of each subbasin is accumulated from ``GridArea`` (m²)
+    along ``Next`` → ``Rank``; MESH ranks always increase downstream, so one
+    pass in rank order is enough.
+    """
+    import xarray as xr
+
+    with xr.open_dataset(path) as ddb:
+        dim = ddb["Rank"].dims[0]
+        ids = [int(v) for v in ddb[dim].values]
+        rank = [int(v) for v in ddb["Rank"].values]
+        nxt = [int(v) for v in ddb["Next"].values]
+        area = [float(v) / 1e6 for v in ddb["GridArea"].values]
+        lat = [float(v) for v in ddb["lat"].values]
+        lon = [float(v) for v in ddb["lon"].values]
+
+    acc = dict(zip(rank, area))
+    for r, n in sorted(zip(rank, nxt)):
+        if n > 0:
+            acc[n] += acc[r]
+    subbasins = {
+        i: Subbasin(i, la, lo, acc[r]) for i, la, lo, r in zip(ids, lat, lon, rank)
+    }
+    outlets = [i for i, n in zip(ids, nxt) if n <= 0]
+    outlet = max(outlets, key=lambda i: subbasins[i].upstream_km2)
+    return subbasins, outlet
+
+
+def locate_gauges(cfg: Config, subbasins: dict[int, Subbasin]) -> list[GaugeSite]:
+    """Map each configured gauge to the subbasin polygon that contains it.
+
+    A gauge on a shared boundary touches several subbasins; the one whose
+    upstream area is closest to the published area (or else the largest,
+    i.e. the most downstream) is used.
+    """
+    import geopandas as gpd
+
+    id_col = cfg.columns["id"]
+    cat = gpd.read_file(cfg.subbasins)[[id_col, "geometry"]].to_crs(4326)
+    sites = []
+    for g in cfg.gauges:
+        point = gpd.points_from_xy([g["lon"]], [g["lat"]], crs=4326)[0]
+        hits = [int(v) for v in cat.loc[cat.intersects(point), id_col]]
+        hits = [subbasins[h] for h in hits if h in subbasins]
+        if not hits:
+            log.warning(
+                "mesh: gauge %s (%.4f, %.4f) is outside the basin; left out of %s",
+                g["id"], g["lat"], g["lon"], STREAMFLOW_FILE,
+            )
+            continue
+        published = g.get("area_km2")
+        if published:
+            best = min(hits, key=lambda s: abs(s.upstream_km2 - published))
+        else:
+            best = max(hits, key=lambda s: s.upstream_km2)
+        sites.append(GaugeSite(g["id"], best, published))
+    return sites
+
+
+def check_gauges(sites: list[GaugeSite]) -> None:
+    """Log modelled vs published drainage areas; warn on likely mis-snapping."""
+    by_subbasin: dict[int, list[str]] = {}
+    for s in sites:
+        by_subbasin.setdefault(s.subbasin.id, []).append(s.id)
+        modelled = s.subbasin.upstream_km2
+        if s.area_km2:
+            ratio = modelled / s.area_km2
+            log.info(
+                "mesh: gauge %s -> subbasin %d, upstream area %.0f km² (published %.0f km², ratio %.2f)",
+                s.id, s.subbasin.id, modelled, s.area_km2, ratio,
+            )
+            if abs(ratio - 1) > AREA_TOLERANCE:
+                log.warning(
+                    "mesh: gauge %s: modelled upstream area differs from the published "
+                    "one by %.0f%%; the gauge may sit in the wrong subbasin (check its "
+                    "coordinates against the river network)",
+                    s.id, 100 * (ratio - 1),
+                )
+        else:
+            log.info(
+                "mesh: gauge %s -> subbasin %d, upstream area %.0f km²",
+                s.id, s.subbasin.id, modelled,
+            )
+    for sid, gauges in by_subbasin.items():
+        if len(gauges) > 1:
+            log.warning("mesh: gauges %s all map to subbasin %d", ", ".join(gauges), sid)
+
+
+def streamflow_text(sites: list[GaugeSite], start: datetime, end: datetime, title: str) -> str:
+    """``MESH_input_streamflow.txt`` with daily rows of -1 (no observations).
+
+    Gauge locations are the subbasin coordinates from the drainage database,
+    in minutes, so MESH places each gauge on exactly that subbasin.
+    """
+    days = (end.date() - start.date()).days + 1
+    jday = start.timetuple().tm_yday
+    lines = [
+        f"# {title}",
+        f"{len(sites)} 0 0 24 {start.year} {jday} {start.hour}",
+    ]
+    lines += [
+        f"{s.subbasin.lat * 60:.4f} {s.subbasin.lon * 60:.4f} {s.id}" for s in sites
+    ]
+    row = "\t".join(["-1"] * len(sites))
+    lines += [row] * days
+    return "\n".join(lines) + "\n"
+
+
+def write_streamflow(cfg: Config, setup_dir: Path) -> None:
+    """Replace MESHFlow's example streamflow file with the configured gauges.
+
+    Without ``gauges`` in the config the basin outlet is used, with the basin
+    name as its station ID.
+    """
+    subbasins, outlet = read_drainage_database(setup_dir / DRAINAGE_DB)
+    if cfg.gauges:
+        sites = locate_gauges(cfg, subbasins)
+    else:
+        sites = []
+        log.info("mesh: no gauges in the config; using the basin outlet")
+    if not sites:
+        sites = [GaugeSite(cfg.name, subbasins[outlet])]
+    check_gauges(sites)
+    text = streamflow_text(
+        sites,
+        cfg.period.simulation_start,
+        cfg.period.simulation_end,
+        f"{cfg.name}: no observations yet; replace -1 with daily flows (m3/s)",
+    )
+    with open(setup_dir / STREAMFLOW_FILE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    log.info("mesh: wrote %s with %d gauge(s)", STREAMFLOW_FILE, len(sites))
 
 
 FORCING_LIST = "forcing_files_list.txt"

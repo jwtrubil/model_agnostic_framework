@@ -10,7 +10,7 @@ A config-driven pipeline that takes a basin outlet and builds a ready-to-run **M
 
 There is no local Python on the Windows dev machine except through **uv** (Python 3.11 matches Fir):
 ```
-uv run --no-project --python 3.11 --with pyyaml,pytest,geopandas pytest tests -q
+uv run --no-project --python 3.11 --with pyyaml,pytest,geopandas,xarray,scipy pytest tests -q
 uv run --no-project --python 3.11 --with pyyaml pytest tests/test_data_stage.py::test_second_run_reuses_everything
 uv run --no-project --python 3.11 --with pyyaml python run.py config/bow-at-calgary.yaml --dry-run --no-check-paths
 ```
@@ -29,7 +29,7 @@ MESHFlow and hydrant are not on PyPI under those names (PyPI's `hydrant` is unre
 
 ## Gotchas
 
-- **MESHFlow (verified against GitHub HEAD, same as Fir):** `forcing_to_units`, `forcing_units` and `ddb_min_values` are matched by *standard* names (`air_temperature`, `river_slope`, ...); other keys are silently dropped. `models/mesh.py` passes `forcing_units` and leaves `forcing_to_units`/`ddb_min_values` at MESHFlow's defaults. `hydrology_params`/`run_options` belong at the top level of `settings`, not inside `class_params`. MESHFlow writes absolute paths into `forcing_files_list.txt`; `relativize_forcing_list()` rewrites them to `forcings/<file>` so the setup can be copied off the cluster.
+- **MESHFlow (verified against GitHub HEAD, same as Fir):** `forcing_to_units`, `forcing_units` and `ddb_min_values` are matched by *standard* names (`air_temperature`, `river_slope`, ...); other keys are silently dropped. `models/mesh.py` passes `forcing_units` and leaves `forcing_to_units`/`ddb_min_values` at MESHFlow's defaults. `hydrology_params`/`run_options` belong at the top level of `settings`, not inside `class_params`. MESHFlow writes absolute paths into `forcing_files_list.txt`; `relativize_forcing_list()` rewrites them to `forcings/<file>` so the setup can be copied off the cluster. MESHFlow's `MESH_input_streamflow.txt` is a fixed Bow-at-Banff example; `write_streamflow()` replaces it with `cfg.gauges`, each placed at the drainage-database lat/lon (in minutes) of the subbasin polygon containing it, and logs modelled upstream area (`GridArea` accumulated along `Next`→`Rank`; ranks increase downstream) against `area_km2`.
 - **Dates:** the forcing window is UTC; the default simulation period is the whole days inside it. MESHFlow autodetects the model time zone from the basin centroid unless `mesh.model_time_zone` is set.
 - **Tool arguments** are passed as argv lists (no shell). `--cache=$SLURM_TMPDIR` is passed literally on purpose, so the tools' own job scripts expand it on the compute node.
 - **Line endings:** `.gitattributes` forces LF on `*.sh *.py *.yaml *.json`. Files edited on Windows (`core.autocrlf=true`) and copied to Fir otherwise fail with a bare `: No such file or directory`.

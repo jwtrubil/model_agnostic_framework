@@ -158,6 +158,7 @@ The settings you will usually change:
 | `basin.merit_pfaf` | MERIT-Basins `pfaf_level_02` layer(s) containing the basin (71 for southern Alberta and BC) |
 | `period.start`, `period.end` | Forcing period, in UTC |
 | `cluster.account` | Your SLURM account, e.g. `rrg-alpie` or `def-yourpi` |
+| `gauges` | Streamflow gauges for `MESH_input_streamflow.txt`: `id`, `lat`, `lon` and the published drainage area `area_km2` (optional, used as a check). Without it, the outlet is used |
 
 To use an existing geofabric instead of extracting one from MERIT-Basins,
 set `basin.subbasins` and `basin.rivers` (and `basin.columns` if its column
@@ -188,7 +189,8 @@ geofabric/          sub-basins, rivers and boundary shapefiles
 gistool/landcover/  landcover fractions per sub-basin
 datatool/           CaSR forcing subset to the basin
 easymore/           forcing averaged onto each sub-basin
-models/mesh/        the MESH setup (drainage database, forcing, .ini files)
+models/mesh/        the MESH setup (drainage database, forcing, .ini files,
+                    MESH_input_streamflow.txt with the configured gauges)
 _workflow_log/      run logs, job scripts and SLURM logs, a copy of the
                     config used, the git commit, and products.json
 ```
@@ -207,6 +209,16 @@ _workflow_log/      run logs, job scripts and SLURM logs, a copy of the
   which products would be reused or submitted. Use `reuse: never` to force
   re-extraction.
 * **Re-extract the geofabric** with `--force`.
+
+## Streamflow gauges
+Each gauge in `gauges` is placed on the sub-basin whose polygon contains it,
+at that sub-basin's coordinates in the drainage database, so MESH reports
+flow at exactly that sub-basin. The log compares the modelled upstream area
+at each gauge with `area_km2` and warns when they differ by more than 20%:
+that usually means the gauge sits just beside the river, in a side
+catchment, and its coordinates need moving onto the main stem. The file
+has one row of `-1` (no observation) per simulation day; replace them with
+observed daily flows (m³/s) to compare against in MESH's outputs.
 
 ## Tests
 The tests need no HPC access (SLURM is faked); pytest is in

@@ -41,6 +41,7 @@ DEFAULTS: dict[str, Any] = {
         "rivers": None,
         "columns": dict(MERIT_COLUMNS),
     },
+    "gauges": [],
     "period": {"simulation_start": None, "simulation_end": None},
     "paths": {"overrides": {}},
     "data": {
@@ -176,6 +177,11 @@ class Config:
     @property
     def boundary(self) -> Path:
         return self.dirs["geofabric"] / f"{self.prefix}boundary.shp"
+
+    @property
+    def gauges(self) -> list[dict[str, Any]]:
+        """Streamflow gauges; ``id``, ``lat``, ``lon`` and optional ``area_km2``."""
+        return self.raw["gauges"]
 
     def model_settings(self) -> dict[str, Any]:
         """The config section named after the model (e.g. ``mesh:``)."""
@@ -333,6 +339,26 @@ def _validate(raw: dict) -> None:
             raise ConfigError(f"basin.outlet.{key} must be a number") from None
     if not -90 <= float(basin["outlet"]["lat"]) <= 90:
         raise ConfigError("basin.outlet.lat must be between -90 and 90 (check lat/lon order)")
+
+    gauges = raw["gauges"] or []
+    if not isinstance(gauges, list):
+        raise ConfigError("gauges must be a list of {id, lat, lon}")
+    seen = set()
+    for i, g in enumerate(gauges):
+        if not isinstance(g, dict) or not g.get("id"):
+            raise ConfigError(f"gauges[{i}] needs an id, e.g. {{id: 08NJ158, lat: 49.47, lon: -117.46}}")
+        g["id"] = str(g["id"])
+        for key in ("lat", "lon") + (("area_km2",) if g.get("area_km2") is not None else ()):
+            try:
+                g[key] = float(g[key])
+            except (KeyError, TypeError, ValueError):
+                raise ConfigError(f"gauges[{i}] ({g['id']}): {key} must be a number") from None
+        if not -90 <= g["lat"] <= 90:
+            raise ConfigError(f"gauges[{i}] ({g['id']}): lat must be between -90 and 90")
+        if g["id"] in seen:
+            raise ConfigError(f"gauge {g['id']} is listed twice")
+        seen.add(g["id"])
+    raw["gauges"] = gauges
 
 
 def _as_datetime(value: Any, key: str) -> datetime:

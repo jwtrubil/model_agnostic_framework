@@ -21,3 +21,6 @@
     file, outputs go to a folder per basin, and existing data is reused
     when only the model settings change. The tutorial remains in the git
     history before this change.
+ 3. The MESH stage writes `MESH_input_streamflow.txt` from a new `gauges`
+    list in the config (the outlet by default), replacing MESHFlow's Bow
+    example file, and checks modelled against published drainage areas.

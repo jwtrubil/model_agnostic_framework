@@ -23,6 +23,12 @@ basin:
   #   length: lengthkm             # in km
   #   order: order
 
+# Streamflow gauges written to MESH_input_streamflow.txt (the outlet if empty).
+# Each goes on the sub-basin containing it; area_km2 (the published drainage
+# area, optional) is compared with the modelled one to catch mis-placed gauges.
+gauges:
+  - {id: 05BH004, lat: 51.05027, lon: -114.05146, area_km2: 7874}   # Bow River at Calgary
+
 period:
   start: 1980-01-01T13:00:00       # forcing extraction window, UTC
   end: 1980-01-05T12:00:00

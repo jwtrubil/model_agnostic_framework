@@ -161,3 +161,6 @@ cython_debug/
 
 # MAC Stuff
 .DS_Store
+
+# model setups and results copied from the cluster
+models/

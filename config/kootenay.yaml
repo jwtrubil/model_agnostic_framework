@@ -1,0 +1,71 @@
+# Basin configuration: the only file to edit to run the pipeline on a basin.
+# Copy it (e.g. config/my-basin.yaml), change the basin and period, and run:
+#   python run.py config/my-basin.yaml --dry-run
+#   python run.py config/my-basin.yaml
+#
+# $HOME and other environment variables are expanded in every value.
+
+model: mesh                        # model-specific stage to build (only mesh for now)
+# experiment: test1                # optional: build into models/mesh-test1, reusing the same data
+
+basin:
+  name: kootenay             # output folder name and file prefix (letters, digits, - and _)
+  outlet: {lat: 49.466942, lon: -117.465}   # Water Survey of Canada gauge 08NJ158
+  merit_pfaf: [78]                 # MERIT-Basins pfaf_level_02 layer(s) containing the basin
+
+  # Optional: skip the MERIT extraction and use an existing geofabric instead.
+  # subbasins: /path/to/subbasins.shp
+  # rivers: /path/to/rivers.shp
+  # columns:                       # column names in that geofabric (MERIT names by default)
+  #   id: COMID
+  #   downstream_id: NextDownID
+  #   slope: slope
+  #   length: lengthkm             # in km
+  #   order: order
+
+# Streamflow gauges written to MESH_input_streamflow.txt (the outlet if empty).
+# Each goes on the sub-basin containing it; area_km2 (the published drainage
+# area, optional) is compared with the modelled one to catch mis-placed gauges.
+gauges:
+  - {id: 08NJ158, lat: 49.46694, lon: -117.46500, area_km2: 46450}   # Kootenay Lake outflow near Corra Linn
+  - {id: 08NF001, lat: 50.88703, lon: -116.04610, area_km2: 420.6}   # Kootenay River at Kootenay Crossing
+  - {id: 08NG065, lat: 49.61203, lon: -115.63534, area_km2: 11430}   # Kootenay River at Fort Steele
+  - {id: 08NH118, lat: 50.23286, lon: -116.95520, area_km2: 4067}    # Duncan River below Lardeau River
+
+period:
+  start: 1980-01-01T13:00:00       # forcing extraction window, UTC
+  end: 1980-01-05T12:00:00
+  # Optional; by default the simulation covers the whole days inside the forcing window.
+  # simulation_start: 1980-01-02 00:00:00
+  # simulation_end: 1980-01-05 00:00:00
+
+paths:
+  output_root: $HOME/scratch/maf-runs    # outputs go to <output_root>/<basin.name>/
+  datatool: $HOME/github-repos/datatool  # clones of the datatool and gistool repos
+  gistool: $HOME/github-repos/gistool
+  # overrides:                     # optional: move individual output folders
+  #   gistool: /some/other/folder
+
+data:
+  merit_basins: /project/rrg-alpie/data/misc-data/MERIT-Basins/MERIT_Hydro_v07_Basins_v01_bugfix1
+  casr: /project/rrg-alpie/data/meteorological-data/casrv3.2/
+  landsat: /project/rrg-alpie/data/geospatial-data/Landsat
+  landcover_year: 2015
+  landcover_version: v3            # NALCMS release used when a year has several (2015v2, 2015v3)
+  soil: /project/rrg-alpie/data/geospatial-data/soil_classes   # not used by MESH yet
+  reuse: auto                      # auto: only re-extract missing or changed data
+                                   # never: always re-extract; always: use whatever exists
+
+cluster:
+  account: rrg-alpie               # SLURM account (sbatch --account)
+  module_collection: scimods       # saved with `module save scimods` (see README)
+  venv: $HOME/virtual-envs/scienv  # Python virtual environment
+  easymore_job: {cpus: 4, mem: 16000M, time: "16:00:00"}
+  model_job: {cpus: 1, mem: 16000M, time: "02:00:00"}
+
+mesh:
+  gru_dim: NGRU                    # NGRU for MESH >= r1860
+  measurement_heights: {wind_speed: 20, specific_humidity: 20, air_temperature: 20, roughness_length: 50}
+  # model_time_zone: America/Edmonton   # default: detected from the basin centroid
+  # gru_classes: {14: crops}            # override the NALCMS -> CLASS mapping for single classes
+  author: University of Calgary
