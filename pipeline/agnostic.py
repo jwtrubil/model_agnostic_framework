@@ -186,6 +186,11 @@ def datatool_command(cfg: Config, forcing: ForcingPreset) -> list[str]:
     ]
 
 
+def _folder(path: Path) -> str:
+    """Folder path with a trailing slash, which easymore insists on."""
+    return str(path).rstrip("/\\") + "/"
+
+
 def easymore_command(cfg: Config, forcing: ForcingPreset) -> list[str]:
     """easymore run *inside* our job (not via its own --submit-job)."""
     id_col = cfg.columns["id"]
@@ -193,7 +198,7 @@ def easymore_command(cfg: Config, forcing: ForcingPreset) -> list[str]:
         "easymore",
         "cli",
         "--case-name=remapped",
-        f"--cache={cfg.dirs['easymore'] / 'cache'}",
+        f"--cache={_folder(cfg.dirs['easymore'] / 'cache')}",
         f"--shapefile={cfg.subbasins}",
         f"--shapefile-id={id_col}",
         f"--source-nc={cfg.dirs['datatool']}/**/*.nc*",
@@ -202,7 +207,7 @@ def easymore_command(cfg: Config, forcing: ForcingPreset) -> list[str]:
         f"--variable={','.join(forcing.variable_names)}",
         f"--remapped-var-id={id_col}",
         f"--remapped-dim-id={id_col}",
-        f"--output-dir={cfg.dirs['easymore']}",
+        f"--output-dir={_folder(cfg.dirs['easymore'])}",
     ]
 
 

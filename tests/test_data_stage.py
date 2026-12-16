@@ -40,6 +40,15 @@ def test_gistool_command(write_config, tmp_path):
     assert f"--cluster={tmp_path / 'tools' / 'gistool' / 'etc' / 'clusters' / 'drac.json'}" in argv
 
 
+def test_easymore_folders_end_with_slash(write_config):
+    # easymore exits with "the provided temporary folder ... should end with (/)"
+    cfg = load(write_config())
+    argv = agnostic.easymore_command(cfg, mesh.requirements(cfg).forcing)
+    for flag in ("--cache=", "--output-dir="):
+        value = next(a for a in argv if a.startswith(flag))
+        assert value.endswith("/") and not value.endswith("//"), value
+
+
 def test_easymore_job_script_sets_up_environment(write_config, tmp_path):
     cfg = load(write_config())
     script = agnostic.easymore_job_script(cfg, mesh.requirements(cfg).forcing)
