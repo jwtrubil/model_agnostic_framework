@@ -63,6 +63,22 @@ def test_landcover_csv_selection(write_config):
     assert mesh.landcover_csv(cfg) == target  # the "entire_stats" file is ignored
 
 
+def test_forcing_list_made_relative(tmp_path):
+    setup = tmp_path / "mesh"
+    (setup / "forcings").mkdir(parents=True)
+    for name in ("a_1980010112.nc", "a_1980010212.nc"):
+        (setup / "forcings" / name).write_text("")
+    (setup / mesh.FORCING_LIST).write_text(
+        "/home/user/scratch/maf-runs/b/models/mesh/forcings/a_1980010112.nc\n"
+        "C:\\Users\\x\\mesh\\forcings\\a_1980010212.nc\n"
+        "/elsewhere/other.nc\n"
+    )
+    mesh.relativize_forcing_list(setup)
+    assert (setup / mesh.FORCING_LIST).read_bytes() == (
+        b"forcings/a_1980010112.nc\nforcings/a_1980010212.nc\n/elsewhere/other.nc\n"
+    )
+
+
 def test_build_refuses_without_remapped_forcing(write_config):
     cfg = load(write_config())
     with pytest.raises(FileNotFoundError, match="remapped forcing is not complete"):

@@ -29,7 +29,7 @@ MESHFlow and hydrant are not on PyPI under those names (PyPI's `hydrant` is unre
 
 ## Gotchas
 
-- **MESHFlow (verified against GitHub HEAD, same as Fir):** `forcing_to_units`, `forcing_units` and `ddb_min_values` are matched by *standard* names (`air_temperature`, `river_slope`, ...); other keys are silently dropped. `models/mesh.py` passes `forcing_units` and leaves `forcing_to_units`/`ddb_min_values` at MESHFlow's defaults. `hydrology_params`/`run_options` belong at the top level of `settings`, not inside `class_params`.
+- **MESHFlow (verified against GitHub HEAD, same as Fir):** `forcing_to_units`, `forcing_units` and `ddb_min_values` are matched by *standard* names (`air_temperature`, `river_slope`, ...); other keys are silently dropped. `models/mesh.py` passes `forcing_units` and leaves `forcing_to_units`/`ddb_min_values` at MESHFlow's defaults. `hydrology_params`/`run_options` belong at the top level of `settings`, not inside `class_params`. MESHFlow writes absolute paths into `forcing_files_list.txt`; `relativize_forcing_list()` rewrites them to `forcings/<file>` so the setup can be copied off the cluster.
 - **Dates:** the forcing window is UTC; the default simulation period is the whole days inside it. MESHFlow autodetects the model time zone from the basin centroid unless `mesh.model_time_zone` is set.
 - **Tool arguments** are passed as argv lists (no shell). `--cache=$SLURM_TMPDIR` is passed literally on purpose, so the tools' own job scripts expand it on the compute node.
 - **Line endings:** `.gitattributes` forces LF on `*.sh *.py *.yaml *.json`. Files edited on Windows (`core.autocrlf=true`) and copied to Fir otherwise fail with a bare `: No such file or directory`.

@@ -132,8 +132,38 @@ def build(cfg: Config) -> Path:
     workflow = meshflow.MESHWorkflow(**config)
     workflow.run(save_path=str(out))
     workflow.save(str(out))
+    relativize_forcing_list(out)
     log.info("mesh: done")
     return out
+
+
+FORCING_LIST = "forcing_files_list.txt"
+
+
+def relativize_forcing_list(setup_dir: Path) -> None:
+    """Make the forcing file list relative so the setup can be copied anywhere.
+
+    MESHFlow writes absolute paths into ``forcing_files_list.txt`` (read by
+    MESH through ``FORCINGLIST`` in the run options). MESH resolves relative
+    paths from the folder it runs in, so ``forcings/<file>`` keeps the setup
+    working after it is copied off the cluster.
+    """
+    listing = setup_dir / FORCING_LIST
+    if not listing.is_file():
+        return
+    lines = []
+    for line in listing.read_text(encoding="utf-8").splitlines():
+        entry = line.strip()
+        if not entry:
+            continue
+        name = entry.replace("\\", "/").rsplit("/", 1)[-1]
+        if (setup_dir / "forcings" / name).is_file():
+            lines.append(f"forcings/{name}")
+        else:
+            log.warning("mesh: %s lists %s, which is not in forcings/; left unchanged", FORCING_LIST, entry)
+            lines.append(entry)
+    with open(listing, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 def main(argv: list[str] | None = None) -> int:
